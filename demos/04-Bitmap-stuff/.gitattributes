@@ -1,0 +1,7 @@
+# Preserve the source bytes and OLD/ SHA-256 values on every checkout.
+demo8c.asm text eol=crlf
+OLD/demo8c.asm text eol=crlf
+demo8c-86box.asm text eol=crlf
+demo9b.asm text eol=crlf
+OLD/demo9b.asm text eol=crlf
+demo9b-86box.asm text eol=crlf

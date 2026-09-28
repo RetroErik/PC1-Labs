@@ -7,11 +7,22 @@ By **Retro Erik** — [YouTube: Retro Hardware and Software](https://www.youtube
 ![Olivetti Prodest PC1](https://img.shields.io/badge/Platform-Olivetti%20Prodest%20PC1-blue)
 ![License](https://img.shields.io/badge/License-CC%20BY--NC%204.0-green)
 
+## 86Box versions and test results
+
+The original PC1 programs below use `B000h`. The separate 86Box versions use `B800h`; the original `.asm` and `.COM` files are preserved byte for byte in [`OLD/`](OLD/MANIFEST.md).
+
+| Program | Hardware functions exercised | Reported 86Box result |
+| --- | --- | --- |
+| [`D8C86.COM`](D8C86.COM) | V6355D `0x65=0x08`, palette RAM, CGA line banks, CRTC R12/R13 start address, circular scrolling | `BANDS.BMP`, `ANOMALY.BMP`, and `TALL_C64.BMP` looked correct. Up/Down moved the image; Space started automatic movement. |
+| [`D9B86.COM`](D9B86.COM) | Same 192-line register setting, palette RAM, CRTC R12/R13 effects, gap patching | All three BMPs and all Demo9 effects looked good to the author. |
+
+These are visual user reports. The exact displayed scanline count and an isolated 8 KB wrap test were not measured. See [86BOX-TEST.md](86BOX-TEST.md) for the source changes, build commands, controls, and test limits.
+
 ## Hardware Target
 - **Machine:** Olivetti PC1
 - **CPU:** NEC V40 (80186 compatible) @ 8 MHz
 - **Video Controller:** Yamaha V6355D
-- **Video Mode:** CGA 160×200×16 (Hidden graphics mode)
+- **Video Mode:** V6355D hidden 160×200×16 by default; demo8c and demo9b request 160×192×16 with register `0x65=0x08`
 - **VRAM:** 16KB at segment B000h, CGA-interlaced (even rows at 0x0000, odd rows at 0x2000)
 
 ## Overview
