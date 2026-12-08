@@ -9,7 +9,7 @@ By **Retro Erik** — [YouTube: Retro Hardware and Software](https://www.youtube
 
 ## 86Box versions and test results
 
-The original PC1 programs below use `B000h`. The separate 86Box versions use `B800h`; the original `.asm` and `.COM` files are preserved byte for byte in [`OLD/`](OLD/MANIFEST.md).
+The separate 86Box versions below use `B800h`; their original PC1 `.asm` and `.COM` files are preserved byte for byte in [`OLD/`](OLD/MANIFEST.md).
 
 | Program | Hardware functions exercised | Reported 86Box result |
 | --- | --- | --- |
@@ -23,7 +23,11 @@ These are visual user reports. The exact displayed scanline count and an isolate
 - **CPU:** NEC V40 (80186 compatible) @ 8 MHz
 - **Video Controller:** Yamaha V6355D
 - **Video Mode:** V6355D hidden 160×200×16 by default; demo8c and demo9b request 160×192×16 with register `0x65=0x08`
-- **VRAM:** 16KB at segment B000h, CGA-interlaced (even rows at 0x0000, odd rows at 0x2000)
+- **VRAM:** 16KB, CGA-interlaced (even rows at 0x0000, odd rows at 0x2000). Most PC1 demos use `B000h`; the builds noted below use `B800h`.
+
+## Serdavision test results
+
+`DEMO1B.COM`, `DEMO5C.COM`, and `DEMO6A.COM` were tested on Serdavision beta 8 in V6355D mode with full `3Dx` ports and `B800h` VRAM. All three ran without a BIOS mode 4 call before entering hidden mode, so there is no need to add that reset. Demo1b's side-border raster bars were not visible in earlier Serdavision testing; that effect was not separately verified in this test.
 
 ## Overview
 
@@ -54,7 +58,7 @@ This folder traces the evolution from "display a BMP with raster bars" all the w
 - **PALRAM method** instead of PORT_COLOR: rewrites palette entry 0 during hblank so bars affect active display pixels, not just the border
 - Two sine-wave bars (red/green gradients) with depth-order swapping when crossing
 - **Skip-if-same optimization:** compares next R,GB pair against previous values — if unchanged, zero port writes are performed (most scanlines are unchanged since bars are ~28 lines out of 200)
-- **OUTSB burst writes** (CPU 186): 3-byte buffer `[0x40, R, GB]` blasted via `outsb` + close with `out 0x80` — critical path is 60 clocks within ~150 clock hblank
+- **OUTSB burst writes** (CPU 186): 3-byte buffer `[0x40, R, GB]` streamed via `outsb`, followed by a write of `0x80` to close the palette window. The full-port critical path is estimated at 64 clocks.
 - Preserves BMP palette entry 0: extracts the image's original color and restores it on non-bar scanlines instead of forcing black
 - Opens and closes palette write window (0x40/0x80) per scanline to prevent V6355D DAC corruption during active display
 - **CPU usage:** ~100% during 200 visible scanlines (spin-polling HSYNC). ~22% of frame time free (vblank only). Suitable for static-image + bar effects (title screens, intros) but leaves no CPU for sprites/scrollers/music during active display

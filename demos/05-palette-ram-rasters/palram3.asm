@@ -151,11 +151,13 @@ main:
     ; -----------------------------------------------------------------------
     ; Reset palette entry 0 to black before exiting
     
+    mov dx, PORT_PAL_ADDR
     mov al, 0x40                ; Select palette entry 0
-    out PORT_PAL_ADDR, al
+    out dx, al
+    inc dx                      ; PORT_PAL_DATA
     xor al, al                  ; R = 0
-    out PORT_PAL_DATA, al
-    out PORT_PAL_DATA, al       ; G<<4|B = 0 (black)
+    out dx, al
+    out dx, al                  ; G<<4|B = 0 (black)
     
     mov ax, 0x0003              ; Set 80x25 text mode (standard BIOS call)
     int 0x10
@@ -370,12 +372,16 @@ render_scanlines:
     ; 2. OUT to PORT_PAL_DATA: Write R value (0-7)
     ; 3. OUT to PORT_PAL_DATA: Write G<<4 | B value
     
+    ; Full 3Dx ports (DH=03h); short ports are not decoded by ISA cards.
+    mov dl, 0xDD
     mov al, 0x40                ; Select palette entry 0
-    out PORT_PAL_ADDR, al
+    out dx, al
+    inc dx                      ; PORT_PAL_DATA
     mov al, [color_table + si]  ; Get R value for this scanline
-    out PORT_PAL_DATA, al
+    out dx, al
     mov al, [color_table + si + 1] ; Get G<<4|B value
-    out PORT_PAL_DATA, al
+    out dx, al
+    mov dl, 0xDA                ; Back to PORT_STATUS
     
     add si, 2                   ; Advance to next color entry
     loop .scanline_loop         ; Decrement CX, loop if not zero
@@ -390,12 +396,14 @@ render_scanlines:
     
 .no_hsync_loop:
 .no_sync_scanline:
+    mov dl, 0xDD
     mov al, 0x40
-    out PORT_PAL_ADDR, al
+    out dx, al
+    inc dx
     mov al, [color_table + si]
-    out PORT_PAL_DATA, al
+    out dx, al
     mov al, [color_table + si + 1]
-    out PORT_PAL_DATA, al
+    out dx, al
     
     add si, 2
     loop .no_sync_scanline
@@ -404,11 +412,13 @@ render_scanlines:
     ; -----------------------------------------------------------------------
     ; Reset palette entry 0 to first color for clean top of next frame
     ; -----------------------------------------------------------------------
+    mov dx, PORT_PAL_ADDR
     mov al, 0x40
-    out PORT_PAL_ADDR, al
+    out dx, al
+    inc dx
     xor al, al
-    out PORT_PAL_DATA, al
-    out PORT_PAL_DATA, al
+    out dx, al
+    out dx, al
     
     sti                         ; Re-enable interrupts
     
@@ -469,8 +479,9 @@ wait_vblank:
 ; This mode is NOT available on standard CGA adapters!
 ; ============================================================================
 enable_graphics_mode:
+    mov dx, PORT_MODE
     mov al, 0x4A                ; Hidden mode value
-    out PORT_MODE, al           ; Write to mode register
+    out dx, al                  ; Write to mode register
     ret
 
 ; ============================================================================

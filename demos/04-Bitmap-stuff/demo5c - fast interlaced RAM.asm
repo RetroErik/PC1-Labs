@@ -72,7 +72,7 @@
 ; Constants - Hardware definitions
 ; ============================================================================
 
-VIDEO_SEG       equ 0xB000      ; PC1 video RAM segment
+VIDEO_SEG       equ 0xB800      ; = B000h alias on stock PC1; ISA cards decode B800h
 
 ; Yamaha V6355D I/O Ports
 ; Palette ports (8-bit addresses, can use immediate OUT)
@@ -1226,7 +1226,6 @@ enable_graphics_mode:
     push ax
     push dx
     
-    ; Just set mode register like rbars4 does
     mov dx, PORT_MODE
     mov al, 0x4A
     out dx, al

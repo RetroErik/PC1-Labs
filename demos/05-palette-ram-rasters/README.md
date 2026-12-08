@@ -39,6 +39,10 @@ The key insight: Instead of being limited to 16 simultaneous colors (standard CG
 - Amiga HAM mode (breaking color limitations)
 - C64 FLI mode (per-scanline effects)
 
+## Serdavision test results
+
+`PALRAM3.COM` and `PALRAM4.COM` both worked on Serdavision beta 8 in V6355D mode using full `3Dx` ports, without a BIOS mode 4 call before entering hidden mode.
+
 ## Files
 
 ### `palram1.asm` - Basic Implementation

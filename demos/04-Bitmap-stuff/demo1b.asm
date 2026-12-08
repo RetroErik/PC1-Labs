@@ -87,9 +87,8 @@
 ; ============================================================================
 ;
 ; Timing note:
-;   This version uses 8-bit port aliases (0xD9/0xDA/0xDD/0xDE) instead of
-;   full CGA addresses. Status polling uses immediate port I/O
-;   (in al, PORT_STATUS) to keep DX free for OUTSB.
+;   This version uses the full 3Dx ports through DX (works on the PC1 and
+;   on ISA V6355 cards). Only DL changes between 3DAh and 3DDh/3DEh.
 ;   NEC V40 CPU 186 mode enables OUTSB for fast burst writes.
 ;
 ; Usage: DEMO1B image.bmp
@@ -106,14 +105,23 @@
 ; ============================================================================
 ; Constants - Hardware definitions
 ; ============================================================================
-VIDEO_SEG       equ 0xB000      ; PC1 video RAM segment
+VIDEO_SEG       equ 0xB800      ; = B000h alias on stock PC1; ISA cards decode B800h
 
-; Yamaha V6355D I/O Ports (aliased from 0x3Dx to 0xDx on PC1)
-PORT_REG_ADDR   equ 0xDD        ; Register address port
-PORT_REG_DATA   equ 0xDE        ; Register data port
-PORT_MODE       equ 0xD8        ; Mode control register
-PORT_COLOR      equ 0xD9        ; Color select (border/overscan color)
-PORT_STATUS     equ 0xDA        ; Status (bit 0=hsync, bit 3=vblank)
+; Yamaha V6355D I/O Ports: full 3Dx addresses (PC1 aliases them to Dx;
+; ISA cards such as Serdavision decode only 3Dx). Always use DX.
+PORT_REG_ADDR   equ 0x3DD       ; Register address port
+PORT_REG_DATA   equ 0x3DE       ; Register data port
+PORT_MODE       equ 0x3D8       ; Mode control register
+PORT_COLOR      equ 0x3D9       ; Color select (border/overscan color)
+PORT_STATUS     equ 0x3DA       ; Status (bit 0=hsync, bit 3=vblank)
+
+; OUT AL to a 16-bit port, preserving DX
+%macro OUTP 1
+    push dx
+    mov dx, %1
+    out dx, al
+    pop dx
+%endmacro
 
 ; BMP File Header offsets
 BMP_SIGNATURE   equ 0           ; 'BM' signature (2 bytes)
@@ -244,7 +252,7 @@ main:
     ; Enable graphics mode with video blanked
     call enable_graphics_mode
     mov al, 0x42            ; Graphics mode, video OFF
-    out PORT_MODE, al
+    OUTP PORT_MODE
     
     ; Clear screen
     call clear_screen
@@ -285,11 +293,11 @@ main:
     
     ; Reset border to black
     xor al, al
-    out PORT_COLOR, al
+    OUTP PORT_COLOR
     
     ; Enable video - image appears!
     mov al, 0x4A            ; Graphics mode, video ON
-    out PORT_MODE, al
+    OUTP PORT_MODE
     
     ; ========================================================================
     ; PHASE 2: Raster bar animation loop
@@ -459,15 +467,14 @@ draw_green_bar:
 ; render_raster_bars - Per-scanline PALETTE 0 change via OUTSB
 ;
 ; Optimized register plan:
-;   DX = PORT_REG_ADDR (0xDD) permanently, used by OUTSB and close-write
+;   DH = 03h permanently; DL = DAh (status poll) or DDh/DEh (palette)
 ;   SI = scanline_colors pointer (swapped to pal_cmd only for OUTSB burst)
 ;   DI = scratch for LUT indexing
 ;   BH/BL = previous R/GB bytes (skip write if unchanged)
 ;   CX = line counter
-;   Status polling via immediate port: in al, PORT_STATUS (0xDA)
 ;
-; Critical hblank path (write case): 60 clocks
-;   outsb(14) + inc dx(3) + outsb(14) + outsb(14) +
+; Critical hblank path (write case): 64 clocks
+;   mov dl,0xDD(4) + outsb(14) + inc dx(3) + outsb(14) + outsb(14) +
 ;   dec dx(3) + mov al,0x80(4) + out dx,al(8)
 ; Skip case: 0 port writes
 ; ============================================================================
@@ -483,14 +490,15 @@ render_raster_bars:
     
     mov si, scanline_colors
     mov cx, SCREEN_HEIGHT
-    mov dx, PORT_REG_ADDR    ; DX stays 0xDD for OUTSB + close
+    mov dx, PORT_REG_ADDR    ; DH=03h for all ports
     
     ; Init BH:BL to impossible value so first scanline always writes
     mov bx, 0xFFFF
     
     ; Wait for vblank to END so we start at first visible scanline
+    mov dl, 0xDA                    ; DH=03h stays: full 3Dx ports
 .wait_vblank_end:
-    in al, PORT_STATUS
+    in al, dx
     test al, 0x08
     jnz .wait_vblank_end
     
@@ -524,24 +532,26 @@ render_raster_bars:
     mov [saved_si], si
     mov si, pal_cmd
     
-    ; Wait for HSYNC (immediate port I/O, DX stays on REG_ADDR)
+    ; Wait for HSYNC (DX = 3DAh while polling)
 .wait_low:
-    in al, PORT_STATUS
+    in al, dx
     test al, 0x01
     jnz .wait_low
 .wait_high:
-    in al, PORT_STATUS
+    in al, dx
     test al, 0x01
     jz .wait_high
     
-    ; --- Critical hblank: 60 clocks total ---
-    outsb                    ; 14 - OUT 0xDD, 0x40 (select pal entry 0)
-    inc dx                   ; 3  - DX = 0xDE (PORT_REG_DATA)
-    outsb                    ; 14 - OUT 0xDE, R byte
-    outsb                    ; 14 - OUT 0xDE, GB byte
-    dec dx                   ; 3  - DX = 0xDD (PORT_REG_ADDR)
+    ; --- Critical hblank: 64 clocks total ---
+    mov dl, 0xDD             ; 4  - DX = 3DDh (PORT_REG_ADDR)
+    outsb                    ; 14 - OUT 3DDh, 0x40 (select pal entry 0)
+    inc dx                   ; 3  - DX = 3DEh (PORT_REG_DATA)
+    outsb                    ; 14 - OUT 3DEh, R byte
+    outsb                    ; 14 - OUT 3DEh, GB byte
+    dec dx                   ; 3  - DX = 3DDh (PORT_REG_ADDR)
     mov al, 0x80             ; 4
     out dx, al               ; 8  - close palette write window
+    mov dl, 0xDA             ; back to PORT_STATUS
     
     ; Restore scanline pointer
     mov si, [saved_si]
@@ -550,11 +560,11 @@ render_raster_bars:
 .skip_write:
     ; Same color - just wait for scanline to pass, no port writes
 .wait_low2:
-    in al, PORT_STATUS
+    in al, dx
     test al, 0x01
     jnz .wait_low2
 .wait_high2:
-    in al, PORT_STATUS
+    in al, dx
     test al, 0x01
     jz .wait_high2
     
@@ -563,18 +573,22 @@ render_raster_bars:
     jnz .scanline_loop
     
     ; Reset palette 0 to original BMP color after frame
+    mov dx, PORT_REG_ADDR
     mov al, 0x40
-    out dx, al               ; DX is still PORT_REG_ADDR
+    out dx, al
+    inc dx                   ; PORT_REG_DATA
     mov al, [bar_color_lut]
-    out PORT_REG_DATA, al
+    out dx, al
     mov al, [bar_color_lut + 1]
-    out PORT_REG_DATA, al
+    out dx, al
+    dec dx                   ; PORT_REG_ADDR
     mov al, 0x80
     out dx, al
     
     ; Reset border to black
+    mov dl, 0xD9             ; PORT_COLOR
     xor al, al
-    out PORT_COLOR, al
+    out dx, al
     
     sti
     
@@ -619,22 +633,22 @@ enable_graphics_mode:
     
     ; Set monitor control register 0x65
     mov al, 0x65
-    out PORT_REG_ADDR, al
+    OUTP PORT_REG_ADDR
     jmp short $+2
     mov al, 0x09            ; 200 lines, PAL, color
-    out PORT_REG_DATA, al
+    OUTP PORT_REG_DATA
     jmp short $+2
     jmp short $+2
     
     ; Unlock 16-color mode
     mov al, 0x4A
-    out PORT_MODE, al
+    OUTP PORT_MODE
     jmp short $+2
     jmp short $+2
     
     ; Set border color = black
     xor al, al
-    out PORT_COLOR, al
+    OUTP PORT_COLOR
     jmp short $+2
     jmp short $+2
     
@@ -678,7 +692,7 @@ set_bmp_palette:
     cli
     
     mov al, 0x40
-    out PORT_REG_ADDR, al
+    OUTP PORT_REG_ADDR
     jmp short $+2
     
     mov si, bmp_header + 54
@@ -698,7 +712,7 @@ set_bmp_palette:
     shr al, 1
     shr al, 1
     shr al, 1
-    out PORT_REG_DATA, al
+    OUTP PORT_REG_DATA
     jmp short $+2
     
     mov al, bh              ; Green
@@ -714,7 +728,7 @@ set_bmp_palette:
     shr al, 1
     shr al, 1
     or al, ah
-    out PORT_REG_DATA, al
+    OUTP PORT_REG_DATA
     jmp short $+2
     
     lodsb                   ; Skip alpha
@@ -722,7 +736,7 @@ set_bmp_palette:
     loop .palette_loop
     
     mov al, 0x80
-    out PORT_REG_ADDR, al
+    OUTP PORT_REG_ADDR
     
     sti
     
@@ -744,7 +758,7 @@ set_cga_palette:
     cli
     
     mov al, 0x40
-    out PORT_REG_ADDR, al
+    OUTP PORT_REG_ADDR
     jmp short $+2
     
     mov si, cga_colors
@@ -752,12 +766,12 @@ set_cga_palette:
     
 .pal_write_loop:
     lodsb
-    out PORT_REG_DATA, al
+    OUTP PORT_REG_DATA
     jmp short $+2
     loop .pal_write_loop
     
     mov al, 0x80
-    out PORT_REG_ADDR, al
+    OUTP PORT_REG_ADDR
     
     sti
     
@@ -851,7 +865,7 @@ decode_bmp:
     
     ; C64-style border color cycling during load
     mov al, [border_ctr]
-    out PORT_COLOR, al
+    OUTP PORT_COLOR
     inc byte [border_ctr]
     and byte [border_ctr], 0x0F
     
@@ -885,7 +899,7 @@ decode_bmp:
     and ax, 0x07
     jnz .no_border_ds
     mov al, [border_ctr]
-    out PORT_COLOR, al
+    OUTP PORT_COLOR
     inc byte [border_ctr]
     and byte [border_ctr], 0x0F
 .no_border_ds:
@@ -909,7 +923,7 @@ decode_bmp:
     and ax, 0x07
     jnz .no_border_copy
     mov al, [border_ctr]
-    out PORT_COLOR, al
+    OUTP PORT_COLOR
     inc byte [border_ctr]
     and byte [border_ctr], 0x0F
 .no_border_copy:

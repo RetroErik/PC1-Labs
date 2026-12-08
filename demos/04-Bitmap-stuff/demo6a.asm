@@ -90,12 +90,12 @@
 ; Constants - Hardware definitions
 ; ============================================================================
 
-VIDEO_SEG       equ 0xB000      ; PC1 video RAM segment
+VIDEO_SEG       equ 0xB800      ; = B000h alias on stock PC1; ISA cards decode B800h
 
 ; Yamaha V6355D I/O Ports
-; Palette ports (8-bit addresses, can use immediate OUT)
-PORT_PAL_ADDR   equ 0xDD        ; Palette register address
-PORT_PAL_DATA   equ 0xDE        ; Palette register data
+; Use full 3Dx addresses: ISA cards decode these, and the PC1 aliases them.
+PORT_PAL_ADDR   equ 0x3DD       ; Palette register address
+PORT_PAL_DATA   equ 0x3DE       ; Palette register data
 
 ; Full CGA addresses (16-bit, require DX register)
 PORT_REG_ADDR   equ 0x3DD       ; Register address port
